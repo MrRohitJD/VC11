@@ -57,7 +57,7 @@ flowchart LR
     end
 ```
 
-1. **The Ingestion Loop (Asynchronous):** Syncs messages from the Gmail API into PostgreSQL, strips HTML, breaks messages into overlapping 1000-character chunks, generates 3072-dimensional vector embeddings via Azure OpenAI, and indexes them using pgvector (`HALFVEC(3072)`).
+1. **The Ingestion Loop (Asynchronous):** Syncs messages from the Gmail API into PostgreSQL, strips HTML, breaks messages into overlapping 1000-character chunks, generates 1536-dimensional vector embeddings via Azure OpenAI, and indexes them using pgvector (`HALFVEC(1536)`).
 2. **The Assistant Loop (Real-Time):** User prompts trigger a stateful LangGraph agent that classifies intent, rewrites queries, plans search strategies, executes hybrid retrieval (dense pgvector cosine similarity + sparse BM25 with $3\times$ subject boosting fused via RRF), validates evidence, and streams real-time execution steps and grounded answers via Server-Sent Events (SSE).
 3. **The Action Loop (Human-in-the-Loop):** Autonomous actions (drafting emails) create `PENDING` records in `email_send_approvals`. Outbound emails are **never transmitted** until the user reviews and confirms them through the UI.
 
@@ -121,7 +121,7 @@ flowchart LR
    - **`route_request` node:** Uses `ROUTER_PROMPT` to classify query as `RAG_QUERY`.
    - **`plan_search` node:** Rewrites query into standalone search string and chooses retrieval strategy (`HybridRetriever`).
    - **`retrieve_candidates` node:**
-     - Query embedding generated via Azure OpenAI `text-embedding-3-large`.
+     - Query embedding generated via Azure OpenAI `text-embedding-3-small`.
      - Dense similarity search executed via pgvector: `ORDER BY embedding <=> query_embedding LIMIT 20`.
      - Lexical candidate search executed via BM25 with $3\times$ subject boost over cached mailbox text.
      - Merges candidates using Reciprocal Rank Fusion (RRF with $k=60$).

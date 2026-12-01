@@ -26,7 +26,7 @@
 4. [Low-Level Algorithms & Mathematical Formulations](#4-low-level-algorithms--mathematical-formulations)
    - [4.1 BM25 Lexical Ranking Algorithm with Subject Boost](#41-bm25-lexical-ranking-algorithm-with-subject-boost)
    - [4.2 Reciprocal Rank Fusion (RRF) Formulation](#42-reciprocal-rank-fusion-rrf-formulation)
-   - [4.3 Vector Cosine Distance & `HALFVEC(3072)` Storage](#43-vector-cosine-distance--halfvec3072-storage)
+   - [4.3 Vector Cosine Distance & `HALFVEC(1536)` Storage](#43-vector-cosine-distance--halfvec1536-storage)
    - [4.4 Recursive Character Chunking & SHA-256 Hashing](#44-recursive-character-chunking--sha-256-hashing)
 5. [Low-Level Wire Protocols, Serialization & Payloads](#5-low-level-wire-protocols-serialization--payloads)
    - [5.1 Server-Sent Events (SSE) Wire Frame Specification](#51-server-sent-events-sse-wire-frame-specification)
@@ -129,7 +129,7 @@ classDiagram
         +UUID id PK
         +UUID chunk_id FK
         +UUID email_id FK
-        +HALFVEC(3072) embedding
+        +HALFVEC(1536) embedding
         +Text email_subject
         +Text sender_email
         +ARRAY(Text) recipient_emails
@@ -537,15 +537,15 @@ where $k = 60$ (smoothing constant) and $r_m(d) \in [1, 2, \dots]$ is the 1-base
 
 ---
 
-### 4.3 Vector Cosine Distance & `HALFVEC(3072)` Storage
+### 4.3 Vector Cosine Distance & `HALFVEC(1536)` Storage
 
-- **Embedding Model:** Azure OpenAI `text-embedding-3-large`.
-- **Dimensions:** 3072.
+- **Embedding Model:** Azure OpenAI `text-embedding-3-small`.
+- **Dimensions:** 1536.
 - **Precision:** 16-bit half-precision floating point (IEEE 754 binary16).
 - **Cosine Distance Equation (SQL `<=>` operator):**
-$$\text{CosineDistance}(\vec{u}, \vec{v}) = 1 - \frac{\sum_{i=1}^{3072} u_i \cdot v_i}{\sqrt{\sum_{i=1}^{3072} u_i^2} \cdot \sqrt{\sum_{i=1}^{3072} v_i^2}}$$
+$$\text{CosineDistance}(\vec{u}, \vec{v}) = 1 - \frac{\sum_{i=1}^{1536} u_i \cdot v_i}{\sqrt{\sum_{i=1}^{1536} u_i^2} \cdot \sqrt{\sum_{i=1}^{1536} v_i^2}}$$
 
-In `pgvector`, vectors produced by `text-embedding-3-large` are unit-normalized ($\|\vec{u}\|_2 = 1$), meaning:
+In `pgvector`, vectors produced by `text-embedding-3-small` are unit-normalized ($\|\vec{u}\|_2 = 1$), meaning:
 $$\text{CosineDistance}(\vec{u}, \vec{v}) = 1 - (\vec{u} \cdot \vec{v})$$
 Cosine similarity is therefore computed as:
 $$\text{Similarity}(\vec{u}, \vec{v}) = 1.0 - \text{distance}$$

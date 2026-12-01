@@ -1600,7 +1600,7 @@ class RetrievalStrategyEvaluator:
     @staticmethod
     def evaluate_clustering_for_scale(
         vector_count: int = 1000,
-        dimensions: int = 3072,
+        dimensions: int = 1536,
         k: int = 5,
         n_clusters: int = 10,
     ) -> dict[str, Any]:

@@ -6,7 +6,7 @@ from app.rag.query_constraints import received_date_bounds, normalize_date_words
 
 
 _SENDER_CLAUSE_RE = re.compile(
-    r'\bfrom\s+(.+?)(?=\s+(?:and|with|please|from|in|during|received|about|regarding|related|on|since|after|before|last|past|this|today|yesterday)\b|[?!]|$)',
+    r'\bfrom\s+(.+?)(?=\s+(?:and|with|please|from|in|during|received|about|regarding|related|on|since|after|before|last|past|this|today|yesterday|to)\b|[?!]|$)',
     re.I,
 )
 
@@ -17,6 +17,11 @@ def requested_sender(query):
     if not match:
         return None
     value = match[1].strip(' ."')
+    # "from Aug 20" and similar calendar phrases are date constraints, not
+    # sender names. Date parsing owns these clauses.
+    from app.rag.query_constraints import _DATE
+    if re.match(rf"^{_DATE}(?:\s|$)", value, re.I):
+        return None
     if not value or re.match(r'^(?:\d|(?:last|past|this|the|previous|today|yesterday|January|February|March|April|May|June|July|August|September|October|November|December)\b)', value, re.I):
         return None
     if re.match(r'^(?:gmail(?:\s+mcp)?|mcp|mailbox|inbox|my\s+inbox|my\s+email)\b', value, re.I):
@@ -84,7 +89,7 @@ _GMAIL_STOPWORDS = frozenset(
     "concerning from to in on at for by of with and or is are was were be have has "
     "had do does did what when where who how can could would should tell summarize "
     "summarise summary brief overview incoming received sent today yesterday this "
-    "current last past previous month months week weeks day days year years upcoming "
+    "current last past previous month months week weeks day days year years upcoming since after "
     "recent unread inbox mailbox gmail mcp live any some couple info information details detail".split()
 )
 
@@ -116,6 +121,28 @@ def extract_gmail_search_terms(query):
     return terms
 
 
+def gmail_topic_search_terms(query):
+    """Include a small set of common misspelling variants in Gmail search.
+
+    The original user term is preserved, and relevance validation still checks
+    the complete message evidence before it can be cited.
+    """
+    terms = extract_gmail_search_terms(query)
+    if not terms:
+        return terms
+    aliases = {"mony": "money", "reciept": "receipt", "recieve": "receive",
+               "adress": "address", "calender": "calendar"}
+    seen = {term.casefold() for term in terms}
+    variants = []
+    for term in terms:
+        if re.fullmatch(r"[A-Za-z]{4,12}", term):
+            alias = aliases.get(term.casefold())
+            if alias and alias.casefold() not in seen:
+                variants.append(alias)
+                seen.add(alias.casefold())
+    return terms + variants
+
+
 def gmail_search_query(query, *, include_topic_terms=True):
     # Search every Gmail category, including archived mail, while excluding
     # junk and incomplete messages that should never enter RAG context.
@@ -137,7 +164,7 @@ def gmail_search_query(query, *, include_topic_terms=True):
     if include_topic_terms and is_financial_query(query) and not classification_request(query):
         parts.append('{bill bills billing invoice invoices payment payments receipt receipts "amount due" "balance due"}')
     elif include_topic_terms:
-        terms = extract_gmail_search_terms(query)
+        terms = gmail_topic_search_terms(query)
         if terms:
             # OR retains recall when a message uses only one of the user's
             # topic words. The evidence validator decides final relevance.

@@ -218,18 +218,18 @@ erDiagram
         UUID id PK
         UUID chunk_id FK
         UUID email_id FK
-        HALFVEC_3072 embedding "pgvector HALFVEC(3072)"
+        HALFVEC_1536 embedding "pgvector HALFVEC(1536)"
         TEXT email_subject
         TEXT sender_email
         ARRAY_TEXT recipient_emails
         DATETIME email_sent_at
         TEXT embedding_text "concatenated subject+body chunk"
         STRING_30 embedding_type "email"
-        STRING_100 vector_collection "postgres_halfvec_3072"
+        STRING_100 vector_collection "postgres_halfvec_1536"
         STRING_255 vector_record_id UK "unique with collection"
         STRING_50 embedding_provider "azure_openai"
-        STRING_100 embedding_model "text-embedding-3-large"
-        INTEGER embedding_dimensions "3072"
+        STRING_100 embedding_model "text-embedding-3-small"
+        INTEGER embedding_dimensions "1536"
         STRING_64 content_hash
         STRING_20 status "PENDING|INDEXED|FAILED|OUTDATED"
         INTEGER index_version
@@ -310,7 +310,7 @@ erDiagram
 
 | Column | Table | Type | Dimensions | Index |
 |---|---|---|---|---|
-| `embedding` | `email_embeddings` | `HALFVEC(3072)` | 3072 | IVFFlat or HNSW (pgvector) via Alembic migration |
+| `embedding` | `email_embeddings` | `HALFVEC(1536)` | 1536 | IVFFlat or HNSW (pgvector) via Alembic migration |
 | Similarity metric | — | cosine (`<=>`) | — | Applied in pgvector SQL queries |
 
 ---
@@ -456,18 +456,18 @@ erDiagram
 | `id` | UUID | PK | |
 | `chunk_id` | UUID | FK→email_chunks(CASCADE), NOT NULL | |
 | `email_id` | UUID | FK→emails(CASCADE), nullable | Denormalised for fast filtering |
-| `embedding` | HALFVEC(3072) | nullable | pgvector half-precision vector |
+| `embedding` | HALFVEC(1536) | nullable | pgvector half-precision vector |
 | `email_subject` | TEXT | nullable | Denormalised for metadata filter |
 | `sender_email` | TEXT | nullable | Denormalised |
 | `recipient_emails` | ARRAY(TEXT) | nullable | Denormalised |
 | `email_sent_at` | TIMESTAMPTZ | nullable | Denormalised |
 | `embedding_text` | TEXT | nullable | Text that was embedded |
 | `embedding_type` | VARCHAR(30) | default='email' | |
-| `vector_collection` | VARCHAR(100) | NOT NULL, default='postgres_halfvec_3072' | Namespace |
+| `vector_collection` | VARCHAR(100) | NOT NULL, default='postgres_halfvec_1536' | Namespace |
 | `vector_record_id` | VARCHAR(255) | UNIQUE(vector_collection) | |
 | `embedding_provider` | VARCHAR(50) | NOT NULL, default='azure_openai' | |
-| `embedding_model` | VARCHAR(100) | NOT NULL, default='text-embedding-3-large' | |
-| `embedding_dimensions` | INTEGER | NOT NULL, default=3072 | |
+| `embedding_model` | VARCHAR(100) | NOT NULL, default='text-embedding-3-small' | |
+| `embedding_dimensions` | INTEGER | NOT NULL, default=1536 | |
 | `content_hash` | VARCHAR(64) | NOT NULL | For dedup |
 | `status` | VARCHAR(20) | CHECK IN ('PENDING','INDEXED','FAILED','OUTDATED') | |
 | `index_version` | INTEGER | nullable | |

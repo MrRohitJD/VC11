@@ -220,7 +220,7 @@ VC11 is packaged as a unified container containing both the React frontend and F
 flowchart LR
     subgraph HEROKU["Heroku Cloud Platform"]
         DYNO[Web Dyno: Container\nUvicorn + FastAPI + React SPA]
-        PG[(Heroku Postgres\npgvector add-on\nHALFVEC 3072)]
+        PG[(Heroku Postgres\npgvector add-on\nHALFVEC 1536)]
     end
 
     subgraph GOOGLE["Google Cloud Platform"]
@@ -230,7 +230,7 @@ flowchart LR
 
     subgraph AZURE["Azure Cognitive Services"]
         AZ_CHAT[Azure OpenAI: gpt-4.1-mini]
-        AZ_EMBED[Azure OpenAI: text-embedding-3-large]
+        AZ_EMBED[Azure OpenAI: text-embedding-3-small]
     end
 
     subgraph MONITOR["Observability"]
@@ -264,7 +264,7 @@ flowchart LR
 | `AZURE_OPENAI_ENDPOINT` | Yes | — | Azure OpenAI base URL |
 | `AZURE_OPENAI_API_KEY` | Yes | — | Azure OpenAI access key |
 | `AZURE_OPENAI_DEPLOYMENT`| Yes | `gpt-4.1-mini` | Chat model deployment name |
-| `AZURE_OPENAI_EMBEDDING_DEPLOYMENT` | Yes | `text-embedding-3-large`| Embedding model deployment name |
+| `AZURE_OPENAI_EMBEDDING_DEPLOYMENT` | Yes | `text-embedding-3-small`| Embedding model deployment name |
 | `LANGSMITH_TRACING` | No | `false` | Enables LangSmith telemetry |
 | `LANGSMITH_API_KEY` | No | — | LangSmith authentication key |
 | `LANGSMITH_PROJECT` | No | `mailbox-devLG` | LangSmith project workspace |

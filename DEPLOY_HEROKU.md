@@ -1,6 +1,6 @@
 # Deploy Gmail AI Dashboard on Heroku
 
-The `ai-powered-gmail` app runs in a single web container containing both the React frontend and FastAPI backend. Heroku Postgres stores email data, chat history, and 3072-dimensional `halfvec` embeddings via pgvector.
+The `ai-powered-gmail` app runs in a single web container containing both the React frontend and FastAPI backend. Heroku Postgres stores email data, chat history, and 1536-dimensional `halfvec` embeddings via pgvector.
 
 This deployment is based on the **`devLG`** branch, which contains the latest LangGraph mailbox orchestration, Gmail MCP integration, updated vector database migrations, explicit database routing (`APP_DEFAULT`, `PERSONAL_ACTIVE`, `APP_FALLBACK`), SSRF protection, encryption key isolation, and chat rate limiting.
 
@@ -30,7 +30,13 @@ Set these config vars on `ai-powered-gmail`:
 | `OAUTH_GOOGLE_REDIRECT_URI` | `https://mail-assistant.rohit-jadhav.dev/api/auth/callback` |
 | `SECURE_COOKIES` | `true` |
 | `AZURE_OPENAI_ENDPOINT` | `https://rg-openai-sea.cognitiveservices.azure.com/` |
-| `AZURE_OPENAI_EMBEDDING_DEPLOYMENT` | `text-embedding-3-large`|
+| `AZURE_OPENAI_EMBEDDING_API_KEY` | Key for the Azure resource hosting the small embedding deployment. Change only this credential when rotating the embedding key. |
+| `EMBEDDING_MODEL_DEPLOYMENT` | `text-embedding-3-small` |
+| `AZURE_OPENAI_EMBEDDING_DEPLOYMENT` | `text-embedding-3-small` |
+| `AZURE_OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` |
+| `RAG_EMBEDDING_MODEL` | `text-embedding-3-small` |
+| `RAG_EMBEDDING_DIMENSIONS` | `1536` |
+| `RAG_VECTOR_COLLECTION` | `postgres_halfvec_1536` |
 | `AZURE_OPENAI_CHAT_DEPLOYMENT` | `gpt-4.1-mini` |
 | `RATE_LIMIT_ENABLED` | `true` (Master toggle for multi-layer rate limiting and quota enforcement) |
 | `RATE_LIMIT_GLOBAL_PER_MINUTE` | `600` (Aggregate request limit across all visitors) |
@@ -49,6 +55,10 @@ Set these config vars on `ai-powered-gmail`:
 | `GMAIL_MCP_MAX_MESSAGES` | `500` (Maximum messages processed by Gmail MCP tools) |
 
 Keep `SESSION_SECRET`, `DEVELOPER_SETTINGS_ENCRYPTION_KEY`, `AZURE_OPENAI_API_KEY`, `OAUTH_GOOGLE_CLIENT_ID`, and `OAUTH_GOOGLE_CLIENT_SECRET` as Heroku config vars. Do not commit them.
+
+### Switching an existing 3072-dimensional database
+
+`alembic upgrade head` adds the 1536-dimensional staging column but does not regenerate existing vectors. For an existing mailbox, capture a Heroku Postgres backup, enter maintenance mode, and scale the web dyno to zero before the cutover. Set the embedding deployment/model variables above and set only `AZURE_OPENAI_EMBEDDING_API_KEY` to the key for the small embedding resource; keep chat and classification credentials separate. Run `python scripts/reindex_embeddings_1536.py --action all` against the backed-up database using the small deployment. The command checks a live 1536-dimensional Azure response, preserves 3072-dimensional vectors, regenerates every chunk, verifies coverage, and switches the active column in a transaction. Deploy the matching code before restarting the web dyno and leaving maintenance mode. Check `vector_dims(embedding)`, embedding metadata, and a real mailbox search afterward.
 
 
 ### Configuring Operational Limits & Quotas via Heroku CLI

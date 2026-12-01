@@ -8,8 +8,8 @@ Implements all Section 4 requirements:
 5. Validate dimensions = 1536 and foreign key relationships
 6. Build HNSW index with halfvec_cosine_ops
 7. Validate retrieval quality against old embeddings
-8. Switch active production traffic to 1536 dimensions with zero downtime
-9. Provide instant rollback capability
+8. Switch the active column during a maintenance window
+9. Preserve old vectors for a controlled rollback
 """
 
 from __future__ import annotations
@@ -34,11 +34,26 @@ from app.core.config import settings
 from app.database.connection import SessionLocal, engine
 from app.models.email import Email, GmailAccount
 from app.models.rag import EmailChunk, EmailEmbedding
-from app.rag.embeddings import get_embedding_model
+from app.rag.embeddings import DeterministicOfflineEmbeddings, get_embedding_model
 from app.services.email_chunker import format_embedding_text
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("embedding_migration")
+
+
+def small_embedding_model():
+    """Require the live small deployment before changing stored vectors."""
+    if (settings.embedding_model_deployment != "text-embedding-3-small"
+            or settings.azure_openai_embedding_model != "text-embedding-3-small"
+            or settings.embedding_dimensions != 1536):
+        raise RuntimeError("Set the Azure embedding deployment/model to text-embedding-3-small and dimensions to 1536")
+    embedder = get_embedding_model()
+    if isinstance(embedder, DeterministicOfflineEmbeddings):
+        raise RuntimeError("A live Azure embedding endpoint and embedding API key are required for reindexing")
+    probe = embedder.embed_query("embedding migration dimension probe")
+    if len(probe) != 1536:
+        raise RuntimeError(f"Small deployment returned {len(probe)} dimensions instead of 1536")
+    return embedder
 
 
 def step_prepare_columns(db: Session) -> None:
@@ -46,6 +61,17 @@ def step_prepare_columns(db: Session) -> None:
     logger.info("=== STEP 1: Preparing database columns and backing up 3072 embeddings ===")
     dialect = db.get_bind().dialect.name
     if dialect == "postgresql":
+        active_type = db.scalar(text("""
+            SELECT format_type(atttypid, atttypmod)
+            FROM pg_attribute
+            WHERE attrelid = 'email_embeddings'::regclass
+              AND attname = 'embedding' AND NOT attisdropped
+        """))
+        if active_type == "halfvec(1536)":
+            logger.info("Active embedding column is already 1536-dimensional; preparation is complete.")
+            return
+        if active_type != "halfvec(3072)":
+            raise RuntimeError(f"Unexpected active embedding column type: {active_type}")
         db.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
         db.execute(text("ALTER TABLE email_embeddings ADD COLUMN IF NOT EXISTS embedding_1536 halfvec(1536);"))
         db.execute(text("ALTER TABLE email_embeddings ADD COLUMN IF NOT EXISTS embedding_3072 halfvec(3072);"))
@@ -85,11 +111,13 @@ def _process_single_batch(batch_items: list[Any], embedder) -> list[tuple[str, l
 
     # Call Azure OpenAI Text Embedding 3 Small with backoff
     vectors = None
+    last_error = None
     for attempt in range(8):
         try:
             vectors = embedder.embed_documents(texts)
             break
         except Exception as exc:
+            last_error = exc
             err_str = str(exc)
             if "429" in err_str or "rate" in err_str.lower():
                 wait_sec = min(5.0 * (1.5 ** attempt), 60.0)
@@ -99,6 +127,11 @@ def _process_single_batch(batch_items: list[Any], embedder) -> list[tuple[str, l
                 if attempt == 7:
                     raise
                 time.sleep(2.0 ** attempt)
+
+    if vectors is None:
+        raise RuntimeError("Azure embedding requests failed after 8 attempts") from last_error
+    if len(vectors) != len(ids):
+        raise ValueError(f"Expected {len(ids)} vectors, got {len(vectors)}")
 
     # Validate dimensions
     results = []
@@ -112,10 +145,18 @@ def _process_single_batch(batch_items: list[Any], embedder) -> list[tuple[str, l
 def step_reindex_chunks(db: Session, batch_size: int = 50, max_workers: int = 1) -> int:
     """Step 3 & 4: Regenerate embeddings for all email chunks using text-embedding-3-small."""
     logger.info("=== STEP 2: Regenerating 1536-dimensional embeddings (text-embedding-3-small) ===")
-    embedder = get_embedding_model()
-
     dialect = db.get_bind().dialect.name
     if dialect == "postgresql":
+        has_1536_col = db.scalar(text("""
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = current_schema()
+                  AND table_name = 'email_embeddings' AND column_name = 'embedding_1536'
+            )
+        """))
+        if not has_1536_col:
+            logger.info("Active column has already been switched; no side-column reindex remains.")
+            return 0
         query = text("""
             SELECT ee.id, 
                    COALESCE(NULLIF(ee.embedding_text, ''), ec.chunk_text, '') AS text_to_embed,
@@ -135,6 +176,8 @@ def step_reindex_chunks(db: Session, batch_size: int = 50, max_workers: int = 1)
     if total_pending == 0:
         logger.info("All chunks already have 1536-dimensional embeddings!")
         return 0
+
+    embedder = small_embedding_model()
 
     batches = [pending_rows[i : i + batch_size] for i in range(0, total_pending, batch_size)]
     logger.info("Created %d batches of size %d (rate-paced sequential)", len(batches), batch_size)
@@ -199,6 +242,10 @@ def step_validate_embeddings(db: Session) -> bool:
         logger.error("Mismatch: %d chunks vs %d 1536-embeddings!", chunk_count, emb_1536_count)
         return False
 
+    if chunk_count == 0:
+        logger.info("No chunks need embedding; empty database is valid.")
+        return True
+
     # 2. Check dimension using vector_dims
     sample_dim = db.scalar(text(f"SELECT vector_dims({target_col}) FROM email_embeddings LIMIT 1;"))
     logger.info("Sample %s dimension: %s (must be 1536)", target_col, sample_dim)
@@ -233,7 +280,7 @@ def step_test_rag_retrieval(db: Session) -> bool:
     if dialect != "postgresql":
         return True
 
-    embedder = get_embedding_model()
+    embedder = small_embedding_model()
     test_queries = [
         "electricity utility bill statement",
         "flight confirmation itinerary travel",
@@ -250,17 +297,16 @@ def step_test_rag_retrieval(db: Session) -> bool:
     for query in test_queries:
         q_vec = embedder.embed_query(query)
         res = db.execute(text(f"""
-            SELECT ee.id, ee.email_subject, ee.sender_email,
-                   (ee.{target_col} <=> :q_vec) AS distance
+            SELECT (ee.{target_col} <=> :q_vec) AS distance
             FROM email_embeddings ee
             WHERE ee.{target_col} IS NOT NULL
             ORDER BY ee.{target_col} <=> :q_vec ASC
             LIMIT 3;
         """), {"q_vec": str(list(q_vec))}).fetchall()
 
-        logger.info("Query: '%s'", query)
-        for r in res:
-            logger.info("  -> Distance: %.4f | Subject: %s | From: %s", r[3], (r[1] or "")[:40], r[2])
+        logger.info("Query: '%s' | returned %d results", query, len(res))
+        for row in res:
+            logger.info("  -> Distance: %.4f", row[0])
 
     logger.info("Semantic retrieval testing completed successfully!")
     return True
@@ -272,6 +318,9 @@ def step_switch_production_traffic(db: Session) -> None:
     dialect = db.get_bind().dialect.name
     if dialect != "postgresql":
         return
+
+    if not step_validate_embeddings(db):
+        raise RuntimeError("1536-dimensional embedding validation failed; refusing cutover")
 
     # Check if embedding_1536 column exists
     has_1536_col = db.scalar(text("""
@@ -287,6 +336,13 @@ def step_switch_production_traffic(db: Session) -> None:
         db.commit()
         return
 
+    missing_backup = db.scalar(text("""
+        SELECT count(*) FROM email_embeddings
+        WHERE embedding IS NOT NULL AND embedding_3072 IS NULL
+    """)) or 0
+    if missing_backup:
+        raise RuntimeError(f"Refusing cutover: {missing_backup} old vectors have no 3072-dimensional backup")
+
     # 1. Build HNSW index on embedding_1536
     logger.info("Building HNSW index on embedding_1536...")
     db.execute(text("""
@@ -301,28 +357,26 @@ def step_switch_production_traffic(db: Session) -> None:
     db.commit()
 
     # 3. Swap columns
-    logger.info("Executing zero-downtime column swap...")
+    logger.info("Switching columns in one transaction during maintenance...")
     # Drop old 3072 embedding column only because embedding_3072 holds the backup
     db.execute(text("ALTER TABLE email_embeddings DROP COLUMN IF EXISTS embedding;"))
     db.execute(text("ALTER TABLE email_embeddings RENAME COLUMN embedding_1536 TO embedding;"))
-    db.commit()
 
     # 4. Rename index to production name
     db.execute(text("""
         ALTER INDEX ix_email_embeddings_embedding_1536_hnsw 
         RENAME TO ix_email_embeddings_embedding_hnsw;
     """))
-    db.commit()
 
     # 5. Update metadata and defaults
+    db.execute(text("ALTER TABLE email_embeddings ALTER COLUMN embedding_dimensions SET DEFAULT 1536"))
+    db.execute(text("ALTER TABLE email_embeddings ALTER COLUMN vector_collection SET DEFAULT 'postgres_halfvec_1536'"))
+    db.execute(text("ALTER TABLE email_embeddings ALTER COLUMN embedding_model SET DEFAULT 'text-embedding-3-small'"))
     db.execute(text("""
-        ALTER TABLE email_embeddings ALTER COLUMN embedding_dimensions SET DEFAULT 1536;
-        ALTER TABLE email_embeddings ALTER COLUMN vector_collection SET DEFAULT 'postgres_halfvec_1536';
-        ALTER TABLE email_embeddings ALTER COLUMN embedding_model SET DEFAULT 'text-embedding-3-small';
         UPDATE email_embeddings
         SET embedding_dimensions = 1536,
             vector_collection = 'postgres_halfvec_1536',
-            embedding_model = 'text-embedding-3-small';
+            embedding_model = 'text-embedding-3-small'
     """))
     db.commit()
     logger.info("PRODUCTION TRAFFIC SUCCESSFULLY SWITCHED TO 1536 DIMENSIONS!")
@@ -371,7 +425,8 @@ def main():
             step_prepare_columns(db)
             step_reindex_chunks(db, batch_size=args.batch_size, max_workers=args.workers)
         elif args.action == "validate":
-            step_validate_embeddings(db)
+            if not step_validate_embeddings(db):
+                sys.exit(1)
         elif args.action == "test":
             step_test_rag_retrieval(db)
         elif args.action == "switch":
