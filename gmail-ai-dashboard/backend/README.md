@@ -54,6 +54,11 @@ AZURE_OPENAI_DEPLOYMENT=<chat-deployment-name>
 AZURE_OPENAI_EMBEDDING_ENDPOINT=https://<embedding-resource>.openai.azure.com/
 AZURE_OPENAI_EMBEDDING_API_KEY=<embedding-resource-key>
 AZURE_OPENAI_EMBEDDING_DEPLOYMENT=<embedding-deployment-name>
+AZURE_OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+EMBEDDING_MODEL_DEPLOYMENT=text-embedding-3-small
+RAG_EMBEDDING_MODEL=text-embedding-3-small
+RAG_EMBEDDING_DIMENSIONS=1536
+RAG_VECTOR_COLLECTION=postgres_halfvec_1536
 ```
 
 If the embedding endpoint and key are omitted, embeddings use the chat resource
@@ -73,6 +78,12 @@ renames the existing vector columns without deleting stored embeddings:
 ```bash
 alembic upgrade head
 ```
+
+Alembic does not regenerate old 3072-dimensional vectors. For an existing
+PostgreSQL mailbox, back up the database and run
+`python scripts/reindex_embeddings_1536.py --action all` during maintenance
+after configuring the live small embedding deployment and key. Keep the backend
+stopped until the vector cutover completes.
 
 The configured database name is `gmail_ai_dashboard`.
 

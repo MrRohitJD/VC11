@@ -500,7 +500,7 @@ Whenever an API request executes:
     "pending_embeddings": 0,
     "pending_approvals": 1,
     "vector_backend": "postgres",
-    "dimensions": 3072
+    "dimensions": 1536
   }
   ```
 - **Frontend Caller:** `getRagStatus()` in `App.jsx` and `AiAssistant.jsx`.

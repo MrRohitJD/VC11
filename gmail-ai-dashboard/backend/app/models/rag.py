@@ -81,7 +81,6 @@ class EmailEmbedding(Base):
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     chunk_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("email_chunks.id", ondelete="CASCADE"), nullable=False)
     embedding: Mapped[list[float] | None] = mapped_column(EMBEDDING_COLUMN_TYPE)
-    embedding_1536: Mapped[list[float] | None] = mapped_column(EMBEDDING_COLUMN_TYPE, nullable=True)
     embedding_3072: Mapped[list[float] | None] = mapped_column(EMBEDDING_3072_COLUMN_TYPE, nullable=True)
     email_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("emails.id", ondelete="CASCADE"), nullable=True)
     email_subject: Mapped[str | None] = mapped_column(Text)

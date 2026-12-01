@@ -102,10 +102,9 @@ def get_embedding_model() -> Embeddings:
                 ) from exc
 
     if is_prod:
-        logger.warning(
-            "Production environment missing Azure OpenAI embedding credentials or endpoint "
-            "(AZURE_OPENAI_EMBEDDING_API_KEY, AZURE_OPENAI_EMBEDDING_ENDPOINT, or shared Azure settings). "
-            "Falling back to DeterministicOfflineEmbeddings."
+        raise RuntimeError(
+            "Production requires an Azure OpenAI embedding endpoint and API key "
+            "(AZURE_OPENAI_EMBEDDING_API_KEY and AZURE_OPENAI_EMBEDDING_ENDPOINT, or shared Azure settings)."
         )
 
     dims = settings.embedding_dimensions or AZURE_OPENAI_SMALL_DIMENSIONS

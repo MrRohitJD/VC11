@@ -79,6 +79,8 @@ def test_text_embedding_3_small_initialization(monkeypatch):
     assert captured["azure_endpoint"] == "https://rg-openai-sea.cognitiveservices.azure.com/"
     assert captured["api_key"] == "test-emb-key"
     assert captured["azure_deployment"] == "text-embedding-3-small"
+    assert captured["model"] == "text-embedding-3-small"
+    assert captured["dimensions"] == 1536
 
 
 def test_microsoft_decision_1_system_one_payload(monkeypatch):

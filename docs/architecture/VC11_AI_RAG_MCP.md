@@ -32,8 +32,8 @@
 
 VC11 features an enterprise-grade AI architecture designed specifically for personal email management:
 - **Orchestration:** LangGraph `StateGraph` with state checkpointing (SQLite or PostgreSQL), falling back gracefully to LangChain ReAct loops when LangGraph is uninstalled.
-- **Vector Engine:** PostgreSQL with the `pgvector` extension utilizing 3072-dimensional half-precision vectors (`HALFVEC(3072)`).
-- **Default Embedding Model:** Azure OpenAI `text-embedding-3-large` (3072 dimensions).
+- **Vector Engine:** PostgreSQL with the `pgvector` extension utilizing 1536-dimensional half-precision vectors (`HALFVEC(1536)`).
+- **Default Embedding Model:** Azure OpenAI `text-embedding-3-small` (1536 dimensions).
 - **Default Chat Model:** Azure OpenAI `gpt-4.1-mini` or Google Gemini `gemini-2.5-flash` with developer override options.
 - **Hybrid Retrieval:** Dense vector cosine similarity combined with sparse BM25 keyword matching via Reciprocal Rank Fusion (RRF).
 - **Observability:** LangSmith tracing and frontend Server-Sent Events (SSE) telemetry.
@@ -55,8 +55,8 @@ flowchart TD
     CHUNK --> HASH[Calculate Content Hash\nSHA-256 of chunk_text]
     
     HASH --> CHUNK_ROW[INSERT INTO email_chunks\nchunk_text, chunk_index, content_hash]
-    CHUNK_ROW --> EMBED_PROV[Embedding Provider\nAzure OpenAI text-embedding-3-large]
-    EMBED_PROV --> VEC[Generate 3072-dim Float Vector]
+    CHUNK_ROW --> EMBED_PROV[Embedding Provider\nAzure OpenAI text-embedding-3-small]
+    EMBED_PROV --> VEC[Generate 1536-dim Float Vector]
     
     VEC --> PGVEC_SAVE[INSERT INTO email_embeddings\nstatus='INDEXED', embedding=HALFVEC, metadata]
     PGVEC_SAVE --> IVFFLAT[PostgreSQL pgvector Index Update]
@@ -84,15 +84,15 @@ flowchart TD
   
   {chunk_text}
   ```
-- **Vector Dimensions:** 3072 floats.
-- **Data Type:** `HALFVEC(3072)` (16-bit floating point vector via `pgvector`), cutting memory footprint and index storage in half while retaining full cosine accuracy.
+- **Vector Dimensions:** 1536 floats.
+- **Data Type:** `HALFVEC(1536)` (16-bit floating point vector via `pgvector`), cutting memory footprint and index storage in half while retaining full cosine accuracy.
 - **Metadata Enriched in `email_embeddings` Table:**
   - `email_id` (UUID foreign key)
   - `email_subject` (Text)
   - `sender_email` (Text)
   - `recipient_emails` (Array of Text)
   - `email_sent_at` (Timestamptz)
-  - `vector_collection` (`"postgres_halfvec_3072"`)
+  - `vector_collection` (`"postgres_halfvec_1536"`)
   - `vector_record_id` (String identifier)
   - `metadata_json` (JSONB)
 
@@ -180,7 +180,7 @@ VC11 implements 10 production agent patterns without requiring monolithic framew
 6. **Human-in-the-Loop:** Strict authorization gating for drafting, modifying, and sending outbound emails.
 7. **Query Transformation:** Rewriting conversational context into self-contained search queries via `QUERY_TRANSFORM_PROMPT`.
 8. **Contextual Compression:** Deduplication and token-budget compression of retrieved email chunks.
-9. **Hybrid Retrieval:** Dense `HALFVEC(3072)` vector search fused with SQL metadata filters and BM25.
+9. **Hybrid Retrieval:** Dense `HALFVEC(1536)` vector search fused with SQL metadata filters and BM25.
 10. **Fallback Routing:** Deterministic keyword fallbacks and secondary LLM provider switching when primary providers fail.
 
 ### 4.2 Agent Decision Logic & Workflow
@@ -319,7 +319,7 @@ classDiagram
 | Grounded RAG with citations | AI / RAG | `rag/chains.py` | ✅ IMPLEMENTED | Fully functional with citation inspector |
 | LangGraph StateGraph | Agent | `rag/graph_agent.py` | ✅ IMPLEMENTED | Used by `/api/rag/chat/stream` |
 | LangChain ReAct fallback | Agent | `rag/agent.py` | ✅ IMPLEMENTED | Activates if LangGraph packages missing |
-| pgvector `HALFVEC(3072)` | Database | `models/rag.py` | ✅ IMPLEMENTED | Half-precision vector storage |
+| pgvector `HALFVEC(1536)` | Database | `models/rag.py` | ✅ IMPLEMENTED | Half-precision vector storage |
 | BM25 + Dense RRF Fusion | Retrieval | `rag/adaptive.py` | ✅ IMPLEMENTED | Reciprocal rank fusion |
 | Multi-Query expansion | Retrieval | `rag/retrieval.py` | ✅ IMPLEMENTED | Generates sub-queries for complex queries |
 | Gmail MCP server | MCP | `services/gmail_mcp_server.py` | ✅ IMPLEMENTED | Read-only live mailbox search |

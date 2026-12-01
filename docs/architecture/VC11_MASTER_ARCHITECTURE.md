@@ -84,8 +84,8 @@ Key capabilities:
 | Orchestration | LangGraph (`StateGraph` + `SqliteSaver`/`PostgresSaver`) |
 | Chain primitives | LangChain Core (`ChatPromptTemplate`, `StrOutputParser`) |
 | LLM providers | Azure OpenAI, OpenAI, Google Gemini, NVIDIA NIM, ExplLabs |
-| Embedding providers | Azure OpenAI (`text-embedding-3-large`, 3072-dim `HALFVEC`) |
-| Vector store | PostgreSQL + pgvector (`HALFVEC(3072)`) |
+| Embedding providers | Azure OpenAI (`text-embedding-3-small`, 1536-dim `HALFVEC`) |
+| Vector store | PostgreSQL + pgvector (`HALFVEC(1536)`) |
 | Tracing | LangSmith |
 | Agent pattern | LangGraph `StateGraph` (primary), LangChain ReAct (fallback) |
 
@@ -95,7 +95,7 @@ Key capabilities:
 |---|---|
 | Primary DB | PostgreSQL + pgvector extension |
 | Personal DB | User-supplied PostgreSQL (same schema) |
-| Vector storage | `HALFVEC(3072)` columns in `email_embeddings` table |
+| Vector storage | `HALFVEC(1536)` columns in `email_embeddings` table |
 | Checkpointing | `langgraph.sqlite` (SQLite, or PostgreSQL `PostgresSaver`) |
 
 ### Infrastructure
@@ -204,7 +204,7 @@ flowchart TB
     end
 
     subgraph LLM_EXT["🌐 External LLM Providers"]
-        AZURE_OAI[Azure OpenAI\nGPT-4.1-mini + text-embedding-3-large]
+        AZURE_OAI[Azure OpenAI\nGPT-4.1-mini + text-embedding-3-small]
         OAI[OpenAI\ngpt-4.1-mini]
         GEMINI[Google Gemini\ngemini-2.5-flash]
         NVIDIA[NVIDIA NIM]
@@ -393,7 +393,7 @@ sequenceDiagram
     participant GRAPH as LangGraphMailboxAssistant
     participant ROUTER as Intent Router (LLM)
     participant RAG as GroundedRAGChain
-    participant PGVEC as pgvector (HALFVEC 3072)
+    participant PGVEC as pgvector (HALFVEC 1536)
     participant MCP as Gmail MCP Server
     participant LLM as Azure OpenAI / Gemini
     participant DB as PostgreSQL
@@ -573,7 +573,7 @@ See **[VC11_SECURITY_DEPLOYMENT.md](./VC11_SECURITY_DEPLOYMENT.md#deployment-arc
 | All 16 Alembic migrations | ✅ Verified |
 | Personal DB strict failure (no silent fallback) | ✅ Verified |
 | LangGraph StateGraph agent | ✅ Verified (optional, graceful fallback to LangChain) |
-| pgvector HALFVEC(3072) | ✅ Verified |
+| pgvector HALFVEC(1536) | ✅ Verified |
 | Email send requires human approval | ✅ Verified |
 | Demo user blocks write tools | ✅ Verified |
 | Chat quota + concurrency locks | ✅ Verified |

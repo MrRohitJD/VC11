@@ -1,13 +1,13 @@
 # Gmail AI Dashboard & Inbox Assistant (VC11)
 
 > **Enterprise-grade, AI-powered personal intelligence hub for Gmail.**  
-> Grounded question-answering, multi-agent workflows (LangGraph), pgvector semantic search (`HALFVEC(3072)`), live Model Context Protocol (MCP) tool execution, and dual-mode PostgreSQL persistence.
+> Grounded question-answering, multi-agent workflows (LangGraph), pgvector semantic search (`HALFVEC(1536)`), live Model Context Protocol (MCP) tool execution, and dual-mode PostgreSQL persistence.
 
 ---
 
 ## 🌟 Overview
 
-**VC11** transforms a standard Gmail inbox into a grounded, private AI assistant. It synchronizes emails into PostgreSQL, classifies messages into AI categories, vectors chunks using Azure OpenAI's `text-embedding-3-large` into `pgvector`, and powers an intelligent assistant using **LangGraph** with 10 production agent patterns.
+**VC11** transforms a standard Gmail inbox into a grounded, private AI assistant. It synchronizes emails into PostgreSQL, classifies messages into AI categories, vectors chunks using Azure OpenAI's `text-embedding-3-small` into `pgvector`, and powers an intelligent assistant using **LangGraph** with 10 production agent patterns.
 
 Developers and users can optionally attach their own **Personal PostgreSQL Database** and custom **LLM API Keys** (Google Gemini or OpenAI) via the Developer Settings panel, isolating their email data with strict zero-fallback boundaries.
 
@@ -17,7 +17,7 @@ Developers and users can optionally attach their own **Personal PostgreSQL Datab
 
 * **Grounded RAG Assistant:** Question answering backed by source citations (`[1]`, `[2]`), with an interactive citation inspector and zero-hallucination guardrails.
 * **LangGraph Multi-Agent Orchestration:** 10 production agent patterns (Router, Tool-Calling, ReAct, Plan-and-Execute, Contextual Compression, Hybrid Retrieval, etc.) with state checkpointing.
-* **pgvector Vector Database:** Uses 3072-dimensional half-precision vectors (`HALFVEC(3072)`) for high-performance semantic retrieval.
+* **pgvector Vector Database:** Uses 1536-dimensional half-precision vectors (`HALFVEC(1536)`) for high-performance semantic retrieval.
 * **Dual-Engine Hybrid Search:** Fuses dense vector cosine similarity with sparse BM25 lexical keyword matching (with $3\times$ subject boosting) using **Reciprocal Rank Fusion (RRF)**.
 * **Model Context Protocol (MCP) Server:** Built-in read-only Gmail MCP service (`search_mailbox`) over standard I/O and in-process RPC.
 * **Human-in-the-Loop Safe Email Delivery:** Autonomous drafting creates `PENDING` approvals; emails are never sent without explicit human review and authorization.
@@ -68,7 +68,7 @@ flowchart TB
     subgraph EXTERNAL["Cloud Services"]
         G_OAUTH[Google OAuth 2.0 PKCE]
         G_API[Gmail REST API v1]
-        AZ_OAI[Azure OpenAI: gpt-4.1-mini & text-embedding-3-large]
+        AZ_OAI[Azure OpenAI: gpt-4.1-mini & text-embedding-3-small]
         L_SMITH[LangSmith Observability]
     end
 
@@ -135,10 +135,10 @@ d:\Project\VC11/
 |---|---|
 | **Frontend** | React 18, Vite, React Router v6, Recharts, Lucide React, DOMPurify |
 | **Backend** | Python 3.12+, FastAPI, Uvicorn, SQLAlchemy 2.x, Alembic, Pydantic v2 |
-| **Database** | PostgreSQL 16+, `pgvector` (`HALFVEC(3072)`), SQLite (local checkpointer) |
+| **Database** | PostgreSQL 16+, `pgvector` (`HALFVEC(1536)`), SQLite (local checkpointer) |
 | **AI / Orchestration** | LangGraph (`StateGraph`), LangChain Core, LangChain Community |
 | **LLM Inference** | Azure OpenAI (`gpt-4.1-mini`), Google Gemini (`gemini-2.5-flash`), OpenAI |
-| **Embeddings** | Azure OpenAI (`text-embedding-3-large`, 3072 dimensions) |
+| **Embeddings** | Azure OpenAI (`text-embedding-3-small`, 1536 dimensions) |
 | **Protocols & Standards**| Model Context Protocol (MCP), Server-Sent Events (SSE), OAuth 2.0 PKCE |
 | **Observability** | LangSmith Tracing, Custom Real-Time Activity Streams |
 | **Deployment** | Docker, Heroku Container Stack |
