@@ -141,7 +141,19 @@ def received_date_bounds(query: str, now: datetime | None = None):
     if start is None:
         lower = re.search(rf"\b(?:since|after|from)\s+({_DATE})\b", query, re.I)
         upper = re.search(rf"\b(?:before|until|through)\s+({_DATE})\b", query, re.I)
-        if lower or upper:
+        # In conversational mailbox requests, "from 20 Aug" commonly means
+        # messages received on that date (especially alongside "unread" or
+        # "summarize"). Reserve open-ended semantics for explicit "since" or
+        # "after"; a bare "from <date>" is a single-day request unless paired
+        # with an explicit upper bound.
+        bare_from_day = bool(lower and lower[0].lower().startswith("from") and not upper)
+        if bare_from_day:
+            value = _calendar_date(lower[1], now.year)
+            if not value:
+                raise DateRangeError("Please use a valid calendar date.")
+            start = _local_midnight(value, now.tzinfo)
+            end = _local_midnight(_next_day(value), now.tzinfo)
+        elif lower or upper:
             first = _calendar_date(lower[1], now.year) if lower else None
             last = _calendar_date(upper[1], now.year) if upper else None
             if (lower and not first) or (upper and not last):

@@ -348,7 +348,7 @@ def _run_chat(body: ChatRequest, user: User, db: Session, x_timezone: Optional[s
             duration_ms=round((perf_counter() - started) * 1000),
         )
     except Exception as exc:
-        logger.error("RAG assistant execution error: %s", type(exc).__name__)
+        logger.exception("RAG assistant execution error (%s)", type(exc).__name__)
         raise HTTPException(
             status_code=500,
             detail="An error occurred while processing your request. Please try again.",
@@ -392,9 +392,12 @@ def stream_chat(
             if not disconnected.is_set():
                 events.put(("error", {"message": str(exc.detail)}))
         except Exception as exc:
-            logger.warning("Streaming mailbox request failed: %s", type(exc).__name__)
+            # Log the traceback for operators while keeping email content,
+            # credentials, and raw exception messages out of the user stream.
+            logger.exception("Streaming mailbox request failed (%s)", type(exc).__name__)
             if not disconnected.is_set():
-                events.put(("error", {"message": "The mailbox request could not finish. Please try again."}))
+                events.put(("error", {"message": "The mailbox request could not finish. Please try again.",
+                                       "error_code": type(exc).__name__}))
         finally:
             lease.release()
             events.put(None)
